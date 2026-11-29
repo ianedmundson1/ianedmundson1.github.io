@@ -2,7 +2,7 @@ import React, {useMemo} from 'react';
 import { Link } from 'react-router-dom';
 import Seo from '@/components/Seo';
 import Hero from '@/components/Hero/Hero';
-import { useFire911Metadata, useFire911RecentCalls, useFire911Last24hByCategory } from '@/api/analytics';
+import { useFire911Metadata, useFire911RecentCalls, useFire911Last24hByCallType } from '@/api/analytics';
 import { ROUTES } from '@/data/routes';
 import styles from './SeattleFire911Page.module.css';
 import type { Figure } from '@/api/plots';
@@ -18,9 +18,9 @@ const formatDateTime = (iso: string) => {
 const SeattleFire911Page: React.FC = () => {
   const { data, isLoading, error } = useFire911Metadata();
   const recent = useFire911RecentCalls();
-  const byCategory = useFire911Last24hByCategory();
-  const buckets = byCategory.data?.buckets;
-  const categoryFigure = useMemo<Figure | null>(() => {
+  const byCallType = useFire911Last24hByCallType();
+  const buckets = byCallType.data?.buckets;
+  const callTypeFigure = useMemo<Figure | null>(() => {
     if (!buckets || buckets.length === 0) return null;
     return {
       data: [{
@@ -123,38 +123,38 @@ const SeattleFire911Page: React.FC = () => {
           </div>
         </section>
 
-        <section className={styles.byCategorySection} aria-labelledby="by-category-heading">
+        <section className={styles.byCallTypeSection} aria-labelledby="by-call-type-heading">
           <div className={styles.sectionContainer}>
-            <h2 id="by-category-heading" className={styles.sectionTitle}>Calls by category, last 24 hours</h2>
+            <h2 id="by-call-type-heading" className={styles.sectionTitle}>Calls by call type, last 24 hours</h2>
             <p className={styles.sectionSubtitle}>
-              {byCategory.data
-                ? <>Window ending <time dateTime={byCategory.data.windowEnd}>{formatDateTime(byCategory.data.windowEnd)}</time></>
-                : byCategory.error
+              {byCallType.data
+                ? <>Window ending <time dateTime={byCallType.data.windowEnd}>{formatDateTime(byCallType.data.windowEnd)}</time></>
+                : byCallType.error
                   ? 'Window unavailable'
                   : 'Loading window...'}
             </p>
 
-            {byCategory.isLoading && (
+            {byCallType.isLoading && (
               <p className={styles.statusMessage} aria-busy="true">
-                Loading calls by category...
+                Loading calls by call type...
               </p>
             )}
 
-            {byCategory.error && (
+            {byCallType.error && (
               <p className={styles.statusMessage} role="alert">
-                Could not load calls by category. The warehouse may be unavailable or
+                Could not load calls by call type. The warehouse may be unavailable or
                 misconfigured.
               </p>
             )}
 
-            {byCategory.data && buckets?.length === 0 && (
+            {byCallType.data && buckets?.length === 0 && (
               <p className={styles.statusMessage}>No calls in the last 24 hours</p>
             )}
 
-            {categoryFigure && buckets && (
+            {callTypeFigure && buckets && (
               <PlotlyEmbed
-                figure={categoryFigure}
-                ariaLabel="Calls by category in the last 24 hours, horizontal bar chart"
+                figure={callTypeFigure}
+                ariaLabel="Calls by call type in the last 24 hours, horizontal bar chart"
                 height={Math.max(300, buckets.length * 32)}
                 mobileHeight={Math.max(280, buckets.length * 28)}
               />

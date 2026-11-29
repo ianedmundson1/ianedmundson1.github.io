@@ -22,15 +22,15 @@ export interface Fire911RecentCallsResponse {
   fetchedAt: string;
 }
 
-export interface Fire911CategoryBucket {
+export interface Fire911CallTypeBucket {
   type: string;
   count: number;
 }
 
-export interface Fire911Last24hByCategoryResponse {
+export interface Fire911Last24hByCallTypeResponse {
   table: string;
   windowEnd: string;
-  buckets: Fire911CategoryBucket[];
+  buckets: Fire911CallTypeBucket[];
   fetchedAt: string;
 }
 
@@ -49,5 +49,5 @@ export const useFire911Metadata = () =>
 export const useFire911RecentCalls = () =>
   useQuery(fire911QueryOptions<Fire911RecentCallsResponse>('recent-calls'));
 
-export const useFire911Last24hByCategory = () =>
-  useQuery(fire911QueryOptions<Fire911Last24hByCategoryResponse>('last-24h-by-category'));
+export const useFire911Last24hByCallType = () =>
+  useQuery(fire911QueryOptions<Fire911Last24hByCallTypeResponse>('last-24h-by-category'));

@@ -109,7 +109,7 @@ describe('SeattleFire911Page', () => {
     expect(await within(section).findByRole('alert')).toHaveTextContent(/could not load recent calls/i);
   });
 
-  it('shows calls by category once they load', async () => {
+  it('shows calls by call type once they load', async () => {
     stubFetch({
       'last-24h-by-category': { status: 200, body: {
         table: 't', windowEnd: '2026-05-20T14:00:00Z', fetchedAt: '2026-05-20T14:30:00Z',
@@ -117,8 +117,8 @@ describe('SeattleFire911Page', () => {
       }}
     });
     renderPage();
-    const section = screen.getByRole('region', {name: /calls by category/i});
-    expect(await within(section).findByRole('group', { name: /calls by category/i })).toBeInTheDocument();
+    const section = screen.getByRole('region', {name: /calls by call type/i});
+    expect(await within(section).findByRole('group', { name: /calls by call type/i })).toBeInTheDocument();
   });
 
   it('shows a no-calls message and no chart when there are no buckets', async () => {
@@ -129,24 +129,24 @@ describe('SeattleFire911Page', () => {
       }}
     });
     renderPage();
-    const section = screen.getByRole('region', {name: /calls by category/i});
+    const section = screen.getByRole('region', {name: /calls by call type/i});
     expect(await within(section).findByText(/no calls in the last 24 hours/i)).toBeInTheDocument();
     expect(within(section).queryByRole('group')).toBeNull();
   });
 
-  it('shows an error when calls by category fail to load', async () => {
+  it('shows an error when calls by call type fail to load', async () => {
     stubFetch({ 'last-24h-by-category': { status: 503, body: { detail: 'down' } } });
     renderPage();
-    const section = screen.getByRole('region', {name: /calls by category/i});
-    expect(await within(section).findByRole('alert')).toHaveTextContent(/could not load calls by category/i);
+    const section = screen.getByRole('region', {name: /calls by call type/i});
+    expect(await within(section).findByRole('alert')).toHaveTextContent(/could not load calls by call type/i);
     expect(within(section).getByText(/window unavailable/i)).toBeInTheDocument();
   });
 
-  it('shows loading messages while calls by category are in flight', async () => {
+  it('shows loading messages while calls by call type are in flight', async () => {
     stubFetch({});
     renderPage();
-    const section = screen.getByRole('region', {name: /calls by category/i});
-    expect(within(section).getByText(/loading calls by category/i)).toBeInTheDocument();
+    const section = screen.getByRole('region', {name: /calls by call type/i});
+    expect(within(section).getByText(/loading calls by call type/i)).toBeInTheDocument();
     expect(within(section).getByText(/loading window/i)).toBeInTheDocument();
   });
 });
