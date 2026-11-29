@@ -1,20 +1,25 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { screen, waitFor, within } from '@testing-library/react';
 import { vi, beforeEach, afterEach } from 'vitest';
 import SeattleFire911Page from '../SeattleFire911Page';
+import {renderWithProviders} from '@/test/renderWithProviders'
 
-const renderPage = () => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
-        <SeattleFire911Page />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  );
-};
+type Route = { status: number; body: unknown} | 'pending';
 
+const stubFetch = (routes: Record<string, Route>) => {
+ vi.mocked(globalThis.fetch).mockImplementation((input) => {
+    const url = String(input);
+    const segment = Object.keys(routes).find((s) => url.endsWith(`/${s}`));
+    const route = (segment ? routes[segment] : undefined) ?? 'pending';
+    if (route === 'pending') return new Promise(() => {});
+    return Promise.resolve(
+      new Response(JSON.stringify(route.body), {
+        status: route.status,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+  });
+}
+const renderPage = () => renderWithProviders(<SeattleFire911Page />)
 describe('SeattleFire911Page', () => {
   const originalFetch = globalThis.fetch;
 
@@ -24,11 +29,10 @@ describe('SeattleFire911Page', () => {
 
   afterEach(() => {
     globalThis.fetch = originalFetch;
-    vi.restoreAllMocks();
   });
 
   it('renders the hero and source heading immediately', () => {
-    (globalThis.fetch as ReturnType<typeof vi.fn>).mockReturnValue(new Promise(() => {}));
+    stubFetch({});
     renderPage();
     expect(
       screen.getByRole('heading', { level: 1, name: 'Seattle Fire 911 Calls' }),
@@ -37,22 +41,18 @@ describe('SeattleFire911Page', () => {
   });
 
   it('shows the loading state while the metadata request is in flight', () => {
-    (globalThis.fetch as ReturnType<typeof vi.fn>).mockReturnValue(new Promise(() => {}));
+    stubFetch({});
     renderPage();
     expect(screen.getByText(/loading source metadata/i)).toBeInTheDocument();
   });
 
   it('renders the metadata once it loads', async () => {
-    (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValue(
-      new Response(
-        JSON.stringify({
+    stubFetch({
+      metadata: { status: 200, body: { 
           table: 'cat.schema.fire_911',
           rowCount: 12345,
-          fetchedAt: '2026-05-20T14:30:00Z',
-        }),
-        { status: 200, headers: { 'content-type': 'application/json' } },
-      ),
-    );
+          fetchedAt: '2026-05-20T14:30:00Z'}}
+      });
     renderPage();
     await waitFor(() => {
       expect(screen.getByText('cat.schema.fire_911')).toBeInTheDocument();
@@ -61,12 +61,9 @@ describe('SeattleFire911Page', () => {
   });
 
   it('shows an error message when the fetch fails', async () => {
-    (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValue(
-      new Response(JSON.stringify({ detail: 'down' }), {
-        status: 503,
-        headers: { 'content-type': 'application/json' },
-      }),
-    );
+    stubFetch({
+      metadata: {status: 503, body: {detail: 'down' } }
+    });
     renderPage();
     await waitFor(() => {
       const sourceSection = screen.getByRole('region', { name: /source/i });
@@ -77,9 +74,79 @@ describe('SeattleFire911Page', () => {
   });
 
   it('links back to the analytics hub', () => {
-    (globalThis.fetch as ReturnType<typeof vi.fn>).mockReturnValue(new Promise(() => {}));
+    stubFetch({});
     renderPage();
     const link = screen.getByRole('link', { name: /back to analytics/i });
     expect(link).toHaveAttribute('href', '/analytics');
+  });
+
+  it('shows recent calls once they load', async () => {
+    stubFetch({
+      'recent-calls': { status: 200, body: {
+        table:'t', fetchedAt: '2026-05-20T14:30:00Z',
+        calls: [{ incidentNumber: 'F1', datetime: '2026-05-20T14:00:00Z', type: 'Aid Response',
+              address: '1st Ave', latitude: null, longitude: null }],
+      }}
+    });
+    renderPage();
+    const section = screen.getByRole('region', {name: /recent calls/i});
+    await within(section).findByText('Aid Response');
+    expect(within(section).getByText('1st Ave')).toBeInTheDocument();
+    expect(within(section).getByText('#F1')).toBeInTheDocument();
+  });
+
+  it('shows a loading message while recent calls are in flight', () => {
+    stubFetch({});
+    renderPage();
+    const section = screen.getByRole('region', {name: /recent calls/i});
+    expect(within(section).getByText(/loading recent calls/i)).toBeInTheDocument();
+  });
+
+  it('shows an error when recent calls fail to load', async () => {
+    stubFetch({ 'recent-calls': { status: 503, body: { detail: 'down' } } });
+    renderPage();
+    const section = screen.getByRole('region', {name: /recent calls/i});
+    expect(await within(section).findByRole('alert')).toHaveTextContent(/could not load recent calls/i);
+  });
+
+  it('shows calls by category once they load', async () => {
+    stubFetch({
+      'last-24h-by-category': { status: 200, body: {
+        table: 't', windowEnd: '2026-05-20T14:00:00Z', fetchedAt: '2026-05-20T14:30:00Z',
+        buckets: [{ type: 'Aid Response', count: 5 }, { type: 'Medic Response', count: 3 }],
+      }}
+    });
+    renderPage();
+    const section = screen.getByRole('region', {name: /calls by category/i});
+    expect(await within(section).findByRole('group', { name: /calls by category/i })).toBeInTheDocument();
+  });
+
+  it('shows a no-calls message and no chart when there are no buckets', async () => {
+    stubFetch({
+      'last-24h-by-category': { status: 200, body: {
+        table: 't', windowEnd: '2026-05-20T14:00:00Z', fetchedAt: '2026-05-20T14:30:00Z',
+        buckets: [],
+      }}
+    });
+    renderPage();
+    const section = screen.getByRole('region', {name: /calls by category/i});
+    expect(await within(section).findByText(/no calls in the last 24 hours/i)).toBeInTheDocument();
+    expect(within(section).queryByRole('group')).toBeNull();
+  });
+
+  it('shows an error when calls by category fail to load', async () => {
+    stubFetch({ 'last-24h-by-category': { status: 503, body: { detail: 'down' } } });
+    renderPage();
+    const section = screen.getByRole('region', {name: /calls by category/i});
+    expect(await within(section).findByRole('alert')).toHaveTextContent(/could not load calls by category/i);
+    expect(within(section).getByText(/window unavailable/i)).toBeInTheDocument();
+  });
+
+  it('shows loading messages while calls by category are in flight', async () => {
+    stubFetch({});
+    renderPage();
+    const section = screen.getByRole('region', {name: /calls by category/i});
+    expect(within(section).getByText(/loading calls by category/i)).toBeInTheDocument();
+    expect(within(section).getByText(/loading window/i)).toBeInTheDocument();
   });
 });
